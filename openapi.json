@@ -1007,6 +1007,7 @@
                             "type": "string",
                             "enum": [
                               "websocket",
+                              "socketio",
                               "udp",
                               "tcp",
                               "webrtc"
@@ -1309,6 +1310,7 @@
                             "type": "string",
                             "enum": [
                               "websocket",
+                              "socketio",
                               "udp",
                               "tcp",
                               "webrtc"
@@ -1472,6 +1474,7 @@
                     "type": "string",
                     "enum": [
                       "websocket",
+                      "socketio",
                       "udp",
                       "tcp",
                       "webrtc"
@@ -1620,6 +1623,7 @@
                           "type": "string",
                           "enum": [
                             "websocket",
+                            "socketio",
                             "udp",
                             "tcp",
                             "webrtc"

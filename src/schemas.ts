@@ -66,7 +66,7 @@ export const GameListResponseSchema = z.object({
 
 export const ServerStateSchema = z.enum(["waiting", "countdown", "running", "finished"]);
 
-export const ServerTransportSchema = z.enum(["websocket", "udp", "tcp", "webrtc"]);
+export const ServerTransportSchema = z.enum(["websocket", "socketio", "udp", "tcp", "webrtc"]);
 
 export const CoreServerHeartbeatSchema = z
   .object({
@@ -82,9 +82,11 @@ export const CoreServerHeartbeatSchema = z
         (value) =>
           value.startsWith("ws://") ||
           value.startsWith("wss://") ||
+          value.startsWith("http://") ||
+          value.startsWith("https://") ||
           value.startsWith("udp://") ||
           value.startsWith("tcp://"),
-        "server endpoint must use ws://, wss://, udp://, or tcp://",
+        "server endpoint must use ws://, wss://, http://, https://, udp://, or tcp://",
       ),
     transport: ServerTransportSchema.default("websocket"),
     gameVersion: z.string().trim().min(1).max(32),

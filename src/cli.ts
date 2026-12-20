@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { loadConfiguredGamePlugins, parseServerAuthTokensJson } from "./game-config.ts";
+import { openArcanumPlugin } from "./plugins/openarcanum.ts";
 import { sbGamePlugin } from "./plugins/sbgame.ts";
 import { PostgresMasterStore } from "./postgres-store.ts";
 import { createMasterServer } from "./server.ts";
@@ -18,7 +19,7 @@ const extraGames = await loadConfiguredGamePlugins({
   gamesConfigPath: process.env.GAMES_CONFIG_PATH?.trim() || undefined,
   gamesJson: process.env.GAMES_JSON?.trim() || undefined,
 });
-const plugins = [sbGamePlugin, ...extraGames];
+const plugins = [sbGamePlugin, openArcanumPlugin, ...extraGames];
 
 const store = databaseUrl ? new PostgresMasterStore(databaseUrl) : new MemoryMasterStore();
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { loadConfiguredGamePlugins, parseServerAuthTokensJson } from "./game-config.ts";
 import type { MasterGamePlugin } from "./plugin.ts";
+import { openArcanumPlugin } from "./plugins/openarcanum.ts";
 import { sbGamePlugin } from "./plugins/sbgame.ts";
 import { createMasterServer } from "./server.ts";
 
@@ -433,6 +434,89 @@ describe("Unified Multi-Game Master Server", () => {
         payload: { refreshToken },
       });
       expect(recovered.statusCode).toBe(200);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("supports the built-in OpenArcanum plugin with Socket.IO HTTP/HTTPS endpoints and metadata validation", async () => {
+    const server = await createMasterServer({
+      plugins: [sbGamePlugin, openArcanumPlugin],
+      serverAuthToken: "default-token-123456",
+      serverAuthTokens: {
+        openarcanum: "arcanum-server-secret-token",
+      },
+    });
+
+    try {
+      const heartbeat = await server.app.inject({
+        method: "POST",
+        url: "/v1/games/openarcanum/servers/heartbeat",
+        headers: { authorization: "Bearer arcanum-server-secret-token" },
+        payload: {
+          id: "oa-tarant-1",
+          arenaId: "arcanum-coop",
+          arenaName: "Arcanum Co-op",
+          name: "Shrouded Hills Party #1",
+          region: "eu-central",
+          endpoint: "https://arcanum.example.com:7777",
+          transport: "socketio",
+          gameVersion: "1.0.0-rc.1",
+          protocolVersion: 52,
+          players: 2,
+          bots: 0,
+          capacity: 4,
+          state: "running",
+          privateSession: false,
+          ticketsRequired: true,
+          tags: ["coop", "campaign"],
+          metadata: {
+            mapId: "Arcanum1-024-fixed",
+            moduleName: "Arcanum",
+            manifestHash: "a".repeat(64),
+            allowObservers: true,
+            pvpEnabled: false,
+            friendlyFire: false,
+            combatMode: "realtime",
+          },
+        },
+      });
+      expect(heartbeat.statusCode).toBe(200);
+      expect(heartbeat.json().server.transport).toBe("socketio");
+      expect(heartbeat.json().server.endpoint).toBe("https://arcanum.example.com:7777");
+
+      // Invalid manifest hash rejected by OpenArcanumMetadataSchema
+      const badMeta = await server.app.inject({
+        method: "POST",
+        url: "/v1/games/openarcanum/servers/heartbeat",
+        headers: { authorization: "Bearer arcanum-server-secret-token" },
+        payload: {
+          id: "oa-bad",
+          arenaId: "arcanum-coop",
+          arenaName: "Arcanum Co-op",
+          name: "Bad Hash",
+          endpoint: "http://127.0.0.1:7777",
+          transport: "socketio",
+          gameVersion: "1.0.0",
+          protocolVersion: 52,
+          players: 1,
+          capacity: 4,
+          metadata: {
+            mapId: "Arcanum1-024-fixed",
+            manifestHash: "not-a-sha256",
+          },
+        },
+      });
+      expect(badMeta.statusCode).toBe(400);
+      expect(badMeta.json().code).toBe("invalid_game_metadata");
+
+      const dir = await server.app.inject({
+        method: "GET",
+        url: "/v1/games/openarcanum/directory?hasSlots=true",
+      });
+      expect(dir.statusCode).toBe(200);
+      expect(dir.json().servers).toHaveLength(1);
+      expect(dir.json().servers[0].metadata.mapId).toBe("Arcanum1-024-fixed");
     } finally {
       await server.close();
     }
