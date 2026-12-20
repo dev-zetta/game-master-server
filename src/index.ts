@@ -30,6 +30,16 @@ export {
   OpenArcanumMetadataSchema,
   openArcanumPlugin,
 } from "./plugins/openarcanum.ts";
+export {
+  OPENNOX_GAME_MODES,
+  OPENNOX_MAP_HEIGHT,
+  OPENNOX_MAP_WIDTH,
+  type OpenNoxLocation,
+  OpenNoxLocationSchema,
+  type OpenNoxMetadata,
+  OpenNoxMetadataSchema,
+  openNoxPlugin,
+} from "./plugins/opennox.ts";
 export { SBGAME_TRACK_NAMES, SbGameMetadataSchema, sbGamePlugin } from "./plugins/sbgame.ts";
 export { PostgresMasterStore } from "./postgres-store.ts";
 export * from "./schemas.ts";

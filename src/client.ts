@@ -147,20 +147,24 @@ export class GameMasterClient {
   public async directory(
     gameId: string,
     filter?: DirectoryFilterParams,
+    options?: { readonly signal?: AbortSignal },
   ): Promise<DirectoryResponse> {
     return this.request(
       "GET",
       `v1/games/${encodeURIComponent(gameId)}/directory${buildFilterSearch(filter)}`,
+      { signal: options?.signal },
     );
   }
 
   public async servers(
     gameId: string,
     filter?: DirectoryFilterParams,
+    options?: { readonly signal?: AbortSignal },
   ): Promise<{ readonly gameId: string; readonly servers: readonly DirectoryServer[] }> {
     return this.request(
       "GET",
       `v1/games/${encodeURIComponent(gameId)}/servers${buildFilterSearch(filter)}`,
+      { signal: options?.signal },
     );
   }
 
@@ -168,10 +172,12 @@ export class GameMasterClient {
     gameId: string,
     payload: CoreServerHeartbeat,
     serverToken: string,
+    options?: { readonly signal?: AbortSignal },
   ): Promise<{ readonly ok: true; readonly server: DirectoryServer }> {
     return this.request("POST", `v1/games/${encodeURIComponent(gameId)}/servers/heartbeat`, {
       bearerToken: serverToken,
       body: payload,
+      signal: options?.signal,
     });
   }
 
@@ -179,11 +185,12 @@ export class GameMasterClient {
     gameId: string,
     serverId: string,
     serverToken: string,
+    options?: { readonly signal?: AbortSignal },
   ): Promise<void> {
     await this.request(
       "DELETE",
       `v1/games/${encodeURIComponent(gameId)}/servers/${encodeURIComponent(serverId)}`,
-      { bearerToken: serverToken, expectNoContent: true },
+      { bearerToken: serverToken, expectNoContent: true, signal: options?.signal },
     );
   }
 
@@ -335,6 +342,7 @@ export class GameMasterClient {
       readonly bearerToken?: string;
       readonly body?: unknown;
       readonly expectNoContent?: boolean;
+      readonly signal?: AbortSignal;
     } = {},
   ): Promise<T> {
     const headers: Record<string, string> = {
@@ -359,6 +367,7 @@ export class GameMasterClient {
       method,
       headers,
       ...(bodyString !== undefined ? { body: bodyString } : {}),
+      ...(options.signal !== undefined ? { signal: options.signal } : {}),
     });
     if (!response.ok) {
       const payload: unknown = await response.json().catch(() => null);

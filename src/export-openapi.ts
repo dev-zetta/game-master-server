@@ -1,11 +1,12 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { openArcanumPlugin } from "./plugins/openarcanum.ts";
+import { openNoxPlugin } from "./plugins/opennox.ts";
 import { sbGamePlugin } from "./plugins/sbgame.ts";
 import { createMasterServer } from "./server.ts";
 
 const server = await createMasterServer({
-  plugins: [sbGamePlugin, openArcanumPlugin],
+  plugins: [sbGamePlugin, openArcanumPlugin, openNoxPlugin],
   serverAuthToken: "openapi-export-placeholder",
 });
 try {

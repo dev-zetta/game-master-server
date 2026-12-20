@@ -4,6 +4,7 @@ import { z } from "zod";
 import { loadConfiguredGamePlugins, parseServerAuthTokensJson } from "./game-config.ts";
 import type { MasterGamePlugin } from "./plugin.ts";
 import { openArcanumPlugin } from "./plugins/openarcanum.ts";
+import { openNoxPlugin } from "./plugins/opennox.ts";
 import { sbGamePlugin } from "./plugins/sbgame.ts";
 import { createMasterServer } from "./server.ts";
 
@@ -517,6 +518,86 @@ describe("Unified Multi-Game Master Server", () => {
       expect(dir.statusCode).toBe(200);
       expect(dir.json().servers).toHaveLength(1);
       expect(dir.json().servers[0].metadata.mapId).toBe("Arcanum1-024-fixed");
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("supports the built-in OpenNox plugin with UDP endpoints and Noxworld map metadata validation", async () => {
+    const server = await createMasterServer({
+      plugins: [sbGamePlugin, openArcanumPlugin, openNoxPlugin],
+      serverAuthToken: "default-token-123456",
+      serverAuthTokens: {
+        opennox: "opennox-server-secret-token",
+      },
+    });
+
+    try {
+      const heartbeat = await server.app.inject({
+        method: "POST",
+        url: "/v1/games/opennox/servers/heartbeat",
+        headers: { authorization: "Bearer opennox-server-secret-token" },
+        payload: {
+          id: "opennox-eu-1",
+          arenaId: "opennox-arena",
+          arenaName: "OpenNox Arena",
+          name: "Estate CTF #1",
+          region: "eu-central",
+          endpoint: "udp://192.0.2.10:18590",
+          transport: "udp",
+          gameVersion: "1.0.0",
+          protocolVersion: 1,
+          players: 2,
+          capacity: 16,
+          state: "running",
+          privateSession: false,
+          tags: ["ctf", "estate"],
+          metadata: {
+            mapName: "estate",
+            gameMode: "ctf",
+            location: { x: 200, y: 200 },
+            passwordRequired: false,
+          },
+        },
+      });
+      expect(heartbeat.statusCode).toBe(200);
+      expect(heartbeat.json().server.transport).toBe("udp");
+      expect(heartbeat.json().server.endpoint).toBe("udp://192.0.2.10:18590");
+      expect(heartbeat.json().server.metadata.location).toEqual({ x: 200, y: 200 });
+
+      // Out-of-bounds Noxworld map coordinates rejected by OpenNoxMetadataSchema
+      const badMeta = await server.app.inject({
+        method: "POST",
+        url: "/v1/games/opennox/servers/heartbeat",
+        headers: { authorization: "Bearer opennox-server-secret-token" },
+        payload: {
+          id: "opennox-bad",
+          arenaId: "opennox-arena",
+          arenaName: "OpenNox Arena",
+          name: "Bad Coords",
+          endpoint: "udp://127.0.0.1:18590",
+          transport: "udp",
+          gameVersion: "1.0.0",
+          protocolVersion: 1,
+          players: 0,
+          capacity: 8,
+          metadata: {
+            mapName: "estate",
+            gameMode: "arena",
+            location: { x: 384, y: 0 },
+          },
+        },
+      });
+      expect(badMeta.statusCode).toBe(400);
+      expect(badMeta.json().code).toBe("invalid_game_metadata");
+
+      const dir = await server.app.inject({
+        method: "GET",
+        url: "/v1/games/opennox/directory?hasSlots=true",
+      });
+      expect(dir.statusCode).toBe(200);
+      expect(dir.json().servers).toHaveLength(1);
+      expect(dir.json().servers[0].metadata.mapName).toBe("estate");
     } finally {
       await server.close();
     }

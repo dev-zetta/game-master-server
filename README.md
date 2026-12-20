@@ -11,6 +11,7 @@ Game-agnostic master server built on **Fastify 5 + Zod + OpenAPI 3.1 + PostgreSQ
 - **Live OpenAPI 3.1 Spec** (`GET /openapi.json` or `npm run openapi:export`)
 - **SBGame Plugin** (`src/plugins/sbgame.ts`) with Speed Busters metadata validation and backward-compatible `/v1/servers` + `/v1/servers/heartbeat` aliases
 - **OpenArcanum Plugin** (`src/plugins/openarcanum.ts`) with Socket.IO endpoint support and Arcanum co-op/dedicated metadata validation
+- **OpenNox Plugin** (`src/plugins/opennox.ts`) with UDP endpoint support and OpenNox map/mode/Noxworld coordinate metadata validation
 
 ## Quick Start (Docker + PostgreSQL 17)
 ```bash
