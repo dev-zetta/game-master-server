@@ -541,15 +541,23 @@ export async function createMasterServer(
       if (!account) return;
       const plugin = requireRegisteredGame(request.params.gameId, reply);
       if (!plugin) return;
+      const nowMs = now();
+      let resolvedArenaName = request.body.arenaName;
+      if (!resolvedArenaName) {
+        const activeServers = await store.listActiveServers(plugin.gameId, nowMs);
+        resolvedArenaName =
+          activeServers.find((s) => s.arenaId === request.body.arenaId)?.arenaName ??
+          request.body.arenaId;
+      }
       const snap = await store.createChatRoom({
         gameId: plugin.gameId,
         arenaId: request.body.arenaId,
-        arenaName: request.body.arenaName ?? request.body.arenaId,
+        arenaName: resolvedArenaName,
         name: request.body.name,
         ownerId: account.id,
         ownerName: account.displayName,
         capacity: request.body.capacity,
-        nowMs: now(),
+        nowMs,
       });
       return reply.code(201).send({
         room: snap.room,

@@ -142,11 +142,14 @@ export const sbGamePlugin: MasterGamePlugin = {
         },
       },
       async (request, reply) => {
-        const token = extractBearerToken(request.headers.authorization);
+        const bearerToken = extractBearerToken(request.headers.authorization);
+        const operatorHeader = request.headers["x-sbgame-operator-key"];
+        const legacyKey = typeof operatorHeader === "string" ? operatorHeader.trim() : null;
+        const token = bearerToken ?? legacyKey;
         if (!token || !constantTimeTokenMatch(token, context.serverAuthToken)) {
           return reply.code(401).send({
             code: "unauthorized",
-            message: "Valid server bearer token required",
+            message: "Valid server bearer token or operator key required",
           });
         }
         const parsed = LegacySbGameHeartbeatSchema.safeParse(request.body);

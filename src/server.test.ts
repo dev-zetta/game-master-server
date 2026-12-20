@@ -154,14 +154,56 @@ describe("Unified Multi-Game Master Server", () => {
       });
       expect(fpsDir.json().servers.map((s: { id: string }) => s.id)).toEqual(["fps-us-1"]);
 
-      // 4. Verify SBGame backward-compatible legacy GET /v1/servers alias
+      // 4. Verify SBGame backward-compatible legacy GET /v1/servers & POST /v1/servers/heartbeat aliases
+      const legacyHeartbeat = await server.app.inject({
+        method: "POST",
+        url: "/v1/servers/heartbeat",
+        headers: { "x-sbgame-operator-key": "test-server-secret" },
+        payload: {
+          id: "sb-legacy-1",
+          arenaId: "west-coast",
+          arenaName: "West Coast",
+          name: "Legacy Operator Server",
+          endpoint: "wss://legacy.example.com:8787",
+          gameVersion: "0.1.0",
+          protocolVersion: 103,
+          players: 1,
+          npcPlayers: 3,
+          capacity: 6,
+          privateSession: false,
+          raceMode: "championship",
+          racePhase: "waiting",
+          track: "Nevada",
+          direction: "forward",
+          ambienceIndex: 0,
+          totalLaps: 3,
+          difficulty: "medium",
+          expectedHumanPlayers: 0,
+          damageEnabled: true,
+          carCollisionsEnabled: true,
+          animationCollisionsEnabled: true,
+          mirrorLayout: false,
+        },
+      });
+      expect(legacyHeartbeat.statusCode).toBe(200);
+
       const legacyServers = await server.app.inject({ method: "GET", url: "/v1/servers" });
       expect(legacyServers.statusCode).toBe(200);
-      expect(legacyServers.json().servers[0]).toMatchObject({
+      const legacyById = new Map<string, Record<string, unknown>>(
+        legacyServers.json().servers.map((s: Record<string, unknown>) => [String(s.id), s]),
+      );
+      expect(legacyById.get("sb-eu-1")).toMatchObject({
         id: "sb-eu-1",
         track: "California",
         direction: "forward",
         npcPlayers: 4,
+        racePhase: "waiting",
+      });
+      expect(legacyById.get("sb-legacy-1")).toMatchObject({
+        id: "sb-legacy-1",
+        track: "Nevada",
+        direction: "forward",
+        npcPlayers: 3,
         racePhase: "waiting",
       });
 
