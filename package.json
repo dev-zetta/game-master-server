@@ -1,0 +1,39 @@
+{
+  "name": "@zetta/game-master-server",
+  "version": "0.1.0",
+  "description": "Unified multi-game master server (OpenAPI 3.1, PostgreSQL, EdDSA JWKS, server directory, chat rooms, KV storage, leaderboards, and game plugins).",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "game-master-server": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx watch src/cli.ts",
+    "start": "node dist/cli.js",
+    "test": "vitest run",
+    "lint": "biome check src",
+    "openapi:export": "tsx src/export-openapi.ts"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.0.0",
+    "@fastify/swagger": "^9.4.2",
+    "fastify": "^5.2.2",
+    "fastify-type-provider-zod": "^4.0.2",
+    "pg": "^8.14.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "@types/node": "^22.13.10",
+    "@types/pg": "^8.11.11",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
