@@ -7,6 +7,12 @@ export {
   type JwtClaims,
   verifyPassword,
 } from "./auth.ts";
+export {
+  type DirectoryFilterParams,
+  GameMasterClient,
+  GameMasterClientError,
+  type GameMasterClientOptions,
+} from "./client.ts";
 export type { MasterGamePlugin, MasterPluginContext } from "./plugin.ts";
 export { SBGAME_TRACK_NAMES, SbGameMetadataSchema, sbGamePlugin } from "./plugins/sbgame.ts";
 export { PostgresMasterStore } from "./postgres-store.ts";

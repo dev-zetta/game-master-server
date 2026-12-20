@@ -245,11 +245,17 @@ export const LeaderboardResponseSchema = z.object({
 });
 
 export type AccountRecord = z.infer<typeof AccountSchema>;
+export type AuthSessionResponse = z.infer<typeof AuthResponseSchema>;
+export type GameSummary = z.infer<typeof GameSummarySchema>;
 export type CoreServerHeartbeat = z.infer<typeof CoreServerHeartbeatSchema>;
 export type DirectoryServer = z.infer<typeof DirectoryServerSchema>;
 export type DirectoryArena = z.infer<typeof DirectoryArenaSchema>;
 export type DirectoryChatRoom = z.infer<typeof DirectoryChatRoomSchema>;
+export type DirectoryResponse = z.infer<typeof DirectoryListResponseSchema>;
 export type ChatMessage = z.infer<typeof ChatMessageSchema>;
+export type ChatRoomStateResponse = z.infer<typeof ChatRoomStateResponseSchema>;
+export type TicketResponse = z.infer<typeof TicketResponseSchema>;
 export type SessionInvitation = z.infer<typeof SessionInvitationSchema>;
 export type StorageDocument = z.infer<typeof StorageDocumentSchema>;
 export type LeaderboardEntry = z.infer<typeof LeaderboardEntrySchema>;
+export type LeaderboardResponse = z.infer<typeof LeaderboardResponseSchema>;

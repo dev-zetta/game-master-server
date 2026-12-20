@@ -28,3 +28,24 @@ npm run lint
 npm run dev
 ```
 Set `DATABASE_URL=postgres://...` to use PostgreSQL; when omitted, `cli.ts` falls back to the in-memory store for quick local testing.
+
+## TypeScript SDK (`@zetta/game-master-server/client`)
+Zero Node-only dependencies (works in browsers, Electron, and Node.js):
+```ts
+import { GameMasterClient } from "@zetta/game-master-server/client";
+
+let accessToken: string | null = null;
+const master = new GameMasterClient("https://master.example.com", {
+  accessToken: () => accessToken,
+});
+
+const session = await master.login({ username: "racer", password: "..." });
+accessToken = session.accessToken;
+const directory = await master.directory("sbgame", { hasSlots: true });
+const { ticket } = await master.mintTicket("sbgame", { serverId: directory.servers[0]?.id });
+```
+
+## Multi-Language SDK Generation (OpenAPI 3.1)
+Export `openapi.json` (`npm run openapi:export`) and generate typed clients for any engine/language:
+- **TypeScript**: `npx openapi-typescript openapi.json -o master-api.d.ts`
+- **C++ / C# (Unity) / GDScript / Rust**: `openapi-generator-cli generate -i openapi.json -g <generator> -o ./sdk`
