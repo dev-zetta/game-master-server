@@ -12,6 +12,7 @@ Game-agnostic master server built on **Fastify 5 + Zod + OpenAPI 3.1 + PostgreSQ
 - **SBGame Plugin** (`src/plugins/sbgame.ts`) with Speed Busters metadata validation and backward-compatible `/v1/servers` + `/v1/servers/heartbeat` aliases
 - **OpenArcanum Plugin** (`src/plugins/openarcanum.ts`) with Socket.IO endpoint support and Arcanum co-op/dedicated metadata validation
 - **OpenNox Plugin** (`src/plugins/opennox.ts`) with UDP endpoint support and OpenNox map/mode/Noxworld coordinate metadata validation
+- **MWNet (TES3MP) Plugin** (`src/plugins/mwnet.ts`) with Ed25519 challenge-signed Public Discovery API v1 routes under `/v1/games/mwnet/discovery/*`, optional reachability probing (`MWNET_PROBE_BIN`), and unified `/v1/games/mwnet/directory` projection
 
 ## Quick Start (Docker + PostgreSQL 17)
 ```bash

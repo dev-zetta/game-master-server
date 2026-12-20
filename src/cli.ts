@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { loadConfiguredGamePlugins, parseServerAuthTokensJson } from "./game-config.ts";
+import { createMwnetPlugin } from "./plugins/mwnet.ts";
 import { openArcanumPlugin } from "./plugins/openarcanum.ts";
 import { openNoxPlugin } from "./plugins/opennox.ts";
 import { sbGamePlugin } from "./plugins/sbgame.ts";
@@ -15,12 +16,17 @@ const serverAuthTokens = parseServerAuthTokensJson(process.env.SERVER_AUTH_TOKEN
 const tokenIssuer = process.env.TOKEN_ISSUER?.trim() || "game-master-server";
 const signingKeyPem = process.env.SIGNING_KEY_PEM?.trim() || undefined;
 const trustProxy = process.env.TRUST_PROXY === "true" || process.env.TRUST_PROXY === "1";
+const mwnetPlugin = createMwnetPlugin({
+  publicOrigin: process.env.MWNET_PUBLIC_ORIGIN?.trim() || undefined,
+  localTest: process.env.MWNET_LOCAL_TEST === "true" || process.env.MWNET_LOCAL_TEST === "1",
+  probeBinaryPath: process.env.MWNET_PROBE_BIN?.trim() || undefined,
+});
 
 const extraGames = await loadConfiguredGamePlugins({
   gamesConfigPath: process.env.GAMES_CONFIG_PATH?.trim() || undefined,
   gamesJson: process.env.GAMES_JSON?.trim() || undefined,
 });
-const plugins = [sbGamePlugin, openArcanumPlugin, openNoxPlugin, ...extraGames];
+const plugins = [sbGamePlugin, openArcanumPlugin, openNoxPlugin, mwnetPlugin, ...extraGames];
 
 const store = databaseUrl ? new PostgresMasterStore(databaseUrl) : new MemoryMasterStore();
 

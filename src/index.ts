@@ -25,6 +25,31 @@ export {
 export type { MasterGamePlugin, MasterPluginContext } from "./plugin.ts";
 export { InMemoryRateLimiter, type RateLimitResult, type RateLimitRule } from "./rate-limit.ts";
 export {
+  createMwnetPlugin,
+  type MwnetMetadata,
+  MwnetMetadataSchema,
+  type MwnetPluginOptions,
+  type MwnetReachabilityProbe,
+  mwnetPlugin,
+} from "./plugins/mwnet.ts";
+export {
+  buildMwnetSigningBytes,
+  decodeMwnetListing,
+  encodeMwnetListing,
+  isPermittedMwnetAddress,
+  isValidMwnetOrigin,
+  isValidMwnetServerId,
+  MWNET_SIGNATURE_DOMAIN,
+  type MwnetContentEntry,
+  type MwnetEnvelope,
+  type MwnetListing,
+  MwnetProtocolError,
+  mwnetFingerprintFromPublicKey,
+  mwnetServerIdFromPublicKey,
+  signMwnetEnvelope,
+  verifyMwnetEnvelope,
+} from "./plugins/mwnet-protocol.ts";
+export {
   OPENARCANUM_COMBAT_MODES,
   type OpenArcanumMetadata,
   OpenArcanumMetadataSchema,

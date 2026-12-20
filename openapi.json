@@ -4545,6 +4545,76 @@
           }
         }
       }
+    },
+    "/v1/games/mwnet/discovery/challenges": {
+      "post": {
+        "summary": "Issue a single-use Ed25519 discovery challenge nonce for an MWNet server",
+        "tags": [
+          "mwnet-discovery"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/v1/games/mwnet/discovery/servers/{id}": {
+      "put": {
+        "summary": "Publish or refresh a signed MWNet server announcement envelope",
+        "tags": [
+          "mwnet-discovery"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Withdraw a signed MWNet server announcement",
+        "tags": [
+          "mwnet-discovery"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/v1/games/mwnet/discovery/servers": {
+      "get": {
+        "summary": "List verified signed MWNet server envelopes with cursor pagination",
+        "tags": [
+          "mwnet-discovery"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
     }
   }
 }
