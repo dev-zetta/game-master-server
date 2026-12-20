@@ -27,7 +27,16 @@ npm run typecheck
 npm run lint
 npm run dev
 ```
-Set `DATABASE_URL=postgres://...` to use PostgreSQL; when omitted, `cli.ts` falls back to the in-memory store for quick local testing.
+Set `DATABASE_URL=postgres://...` to use PostgreSQL (migrations in `migrations/*.sql` run automatically on startup and are tracked in `schema_migrations`); when omitted, `cli.ts` falls back to the in-memory store for quick local testing.
+
+## Multi-Game Configuration & Per-Game Server Tokens
+Register additional games without writing plugin code using `GAMES_JSON` or `GAMES_CONFIG_PATH`:
+```bash
+GAMES_JSON='[{"gameId":"my-game","displayName":"My Other Game","protocolVersions":[1]}]' \
+SERVER_AUTH_TOKENS_JSON='{"sbgame":"sbgame-secret-token-16ch","my-game":"mygame-secret-token-16ch"}' \
+npm run start
+```
+When a game has an entry in `SERVER_AUTH_TOKENS_JSON`, its dedicated servers must authenticate with that game-specific bearer token (preventing cross-game server spoofing).
 
 ## TypeScript SDK (`@zetta/game-master-server/client`)
 Zero Node-only dependencies (works in browsers, Electron, and Node.js):

@@ -52,6 +52,9 @@ describe("GameMasterClient SDK", () => {
         displayName: "SDK Driver",
       });
       token = reg.accessToken;
+      const refreshed = await client.refresh(reg.refreshToken);
+      expect(refreshed.account.id).toBe(reg.account.id);
+      token = refreshed.accessToken;
 
       const me = await client.me();
       expect(me.displayName).toBe("SDK Driver");

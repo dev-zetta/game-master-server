@@ -13,7 +13,17 @@ export {
   GameMasterClientError,
   type GameMasterClientOptions,
 } from "./client.ts";
+export {
+  type ConfiguredGameDefinition,
+  ConfiguredGameSchema,
+  ConfiguredGamesListSchema,
+  createConfiguredGamePlugin,
+  loadConfiguredGamePlugins,
+  parseServerAuthTokensJson,
+  ServerAuthTokensSchema,
+} from "./game-config.ts";
 export type { MasterGamePlugin, MasterPluginContext } from "./plugin.ts";
+export { InMemoryRateLimiter, type RateLimitResult, type RateLimitRule } from "./rate-limit.ts";
 export { SBGAME_TRACK_NAMES, SbGameMetadataSchema, sbGamePlugin } from "./plugins/sbgame.ts";
 export { PostgresMasterStore } from "./postgres-store.ts";
 export * from "./schemas.ts";

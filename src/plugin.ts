@@ -7,6 +7,7 @@ export interface MasterPluginContext {
   readonly store: MasterStore;
   readonly tokens: EdDsaTokenAuthority;
   readonly serverAuthToken: string;
+  readonly verifyServerToken: (gameId: string, token: string) => boolean;
   readonly serverTtlMs: number;
   readonly now: () => number;
 }

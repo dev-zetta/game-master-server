@@ -129,6 +129,10 @@ export class GameMasterClient {
     return this.request("POST", "v1/auth/login", { body: input });
   }
 
+  public async refresh(refreshToken: string): Promise<AuthSessionResponse> {
+    return this.request("POST", "v1/auth/refresh", { body: { refreshToken } });
+  }
+
   public async me(): Promise<AccountRecord> {
     return this.request("GET", "v1/accounts/me", { auth: "player" });
   }

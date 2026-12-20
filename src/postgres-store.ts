@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
@@ -102,8 +102,40 @@ export class PostgresMasterStore implements MasterStore {
   }
 
   public async init(): Promise<void> {
-    const sql = await readFile(path.join(this.migrationsDir, "001_init.sql"), "utf8");
-    await this.pool.query(sql);
+    const lockClient = await this.pool.connect();
+    try {
+      // Serialize concurrent multi-instance startup migrations using a Postgres advisory lock.
+      await lockClient.query("SELECT pg_advisory_lock(8788001)");
+      await lockClient.query(
+        `CREATE TABLE IF NOT EXISTS schema_migrations (
+          version TEXT PRIMARY KEY,
+          applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )`,
+      );
+      const entries = await readdir(this.migrationsDir);
+      const migrationFiles = entries.filter((name) => name.endsWith(".sql")).sort();
+      const appliedRes = await lockClient.query<{ version: string }>(
+        "SELECT version FROM schema_migrations",
+      );
+      const applied = new Set(appliedRes.rows.map((r) => r.version));
+
+      for (const file of migrationFiles) {
+        if (applied.has(file)) continue;
+        const sql = await readFile(path.join(this.migrationsDir, file), "utf8");
+        try {
+          await lockClient.query("BEGIN");
+          await lockClient.query(sql);
+          await lockClient.query("INSERT INTO schema_migrations (version) VALUES ($1)", [file]);
+          await lockClient.query("COMMIT");
+        } catch (error) {
+          await lockClient.query("ROLLBACK").catch(() => undefined);
+          throw error;
+        }
+      }
+    } finally {
+      await lockClient.query("SELECT pg_advisory_unlock(8788001)").catch(() => undefined);
+      lockClient.release();
+    }
   }
 
   public async close(): Promise<void> {

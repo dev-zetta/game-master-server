@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { constantTimeTokenMatch, extractBearerToken } from "../auth.ts";
+import { extractBearerToken } from "../auth.ts";
 import type { MasterGamePlugin } from "../plugin.ts";
 import { CoreServerHeartbeatSchema } from "../schemas.ts";
 import { deriveArenas } from "../store.ts";
@@ -146,7 +146,7 @@ export const sbGamePlugin: MasterGamePlugin = {
         const operatorHeader = request.headers["x-sbgame-operator-key"];
         const legacyKey = typeof operatorHeader === "string" ? operatorHeader.trim() : null;
         const token = bearerToken ?? legacyKey;
-        if (!token || !constantTimeTokenMatch(token, context.serverAuthToken)) {
+        if (!token || !context.verifyServerToken("sbgame", token)) {
           return reply.code(401).send({
             code: "unauthorized",
             message: "Valid server bearer token or operator key required",

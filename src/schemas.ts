@@ -38,9 +38,14 @@ export const AccountSchema = z.object({
 
 export const AuthResponseSchema = z.object({
   accessToken: z.string(),
+  refreshToken: z.string(),
   tokenType: z.literal("Bearer"),
   expiresInSeconds: z.number().int().positive(),
   account: AccountSchema,
+});
+
+export const RefreshRequestSchema = z.object({
+  refreshToken: z.string().min(1),
 });
 
 export const AccountUpdateSchema = z.object({

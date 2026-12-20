@@ -16,6 +16,7 @@ import {
   verifyPassword,
 } from "./auth.ts";
 import type { MasterGamePlugin } from "./plugin.ts";
+import { InMemoryRateLimiter, type RateLimitRule } from "./rate-limit.ts";
 import {
   AccountSchema,
   AccountUpdateSchema,
@@ -33,6 +34,7 @@ import {
   LeaderboardEntrySchema,
   LeaderboardResponseSchema,
   LeaderboardSubmitSchema,
+  RefreshRequestSchema,
   RegisterRequestSchema,
   SessionInvitationCreateSchema,
   SlugSchema,
@@ -45,18 +47,30 @@ import {
 import { type MasterStore, MasterStoreError, MemoryMasterStore, deriveArenas } from "./store.ts";
 
 const ACCESS_TOKEN_TTL_SECONDS = 60 * 60 * 24;
+const REFRESH_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30;
 const TICKET_TTL_SECONDS = 60 * 5;
 const DEFAULT_SERVER_TTL_MS = 30_000;
+
+export interface RateLimitOptions {
+  readonly enabled?: boolean;
+  readonly authMaxPerMinute?: number;
+  readonly ticketMaxPerMinute?: number;
+  readonly chatMaxPerMinute?: number;
+}
 
 export interface MasterServerOptions {
   readonly store?: MasterStore;
   readonly plugins?: readonly MasterGamePlugin[];
   readonly serverAuthToken: string;
+  /** Optional per-game server bearer tokens (`gameId -> token`); overrides `serverAuthToken` for that game. */
+  readonly serverAuthTokens?: Readonly<Record<string, string>>;
+  readonly rateLimit?: RateLimitOptions;
   readonly tokenIssuer?: string;
   readonly signingKeyPem?: string;
   readonly serverTtlMs?: number;
   readonly now?: () => number;
   readonly logger?: boolean;
+  readonly trustProxy?: boolean;
 }
 
 export interface MasterServerHandle {
@@ -89,9 +103,65 @@ export async function createMasterServer(
   });
   const serverTtlMs = options.serverTtlMs ?? DEFAULT_SERVER_TTL_MS;
   const now = options.now ?? (() => Date.now());
+  const rateLimitEnabled = options.rateLimit?.enabled ?? true;
+  const rateLimiter = new InMemoryRateLimiter(now);
+  const authRateRule: RateLimitRule = {
+    windowMs: 60_000,
+    maxRequests: options.rateLimit?.authMaxPerMinute ?? 30,
+  };
+  const ticketRateRule: RateLimitRule = {
+    windowMs: 60_000,
+    maxRequests: options.rateLimit?.ticketMaxPerMinute ?? 60,
+  };
+  const chatRateRule: RateLimitRule = {
+    windowMs: 60_000,
+    maxRequests: options.rateLimit?.chatMaxPerMinute ?? 60,
+  };
+  const enforceRateLimit = (
+    bucketKey: string,
+    rule: RateLimitRule,
+    reply: FastifyReply,
+  ): boolean => {
+    if (!rateLimitEnabled) return true;
+    const result = rateLimiter.check(bucketKey, rule);
+    if (!result.allowed) {
+      reply
+        .header("retry-after", String(result.retryAfterSeconds))
+        .code(429)
+        .send({ code: "rate_limited", message: "Too many requests; retry later" });
+      return false;
+    }
+    return true;
+  };
+  const issueAuthSession = (account: {
+    id: string;
+    username: string;
+    displayName: string;
+    roles: string[];
+    revision: number;
+    createdAt: number;
+    updatedAt: number;
+  }) => {
+    const access = tokens.sign(
+      account.id,
+      { purpose: "access", username: account.username, displayName: account.displayName },
+      ACCESS_TOKEN_TTL_SECONDS,
+    );
+    const refresh = tokens.sign(account.id, { purpose: "refresh" }, REFRESH_TOKEN_TTL_SECONDS);
+    return {
+      accessToken: access.token,
+      refreshToken: refresh.token,
+      tokenType: "Bearer" as const,
+      expiresInSeconds: ACCESS_TOKEN_TTL_SECONDS,
+      account,
+    };
+  };
 
   const pluginMap = new Map<string, MasterGamePlugin>();
   for (const plugin of options.plugins ?? []) {
+    if (pluginMap.has(plugin.gameId)) {
+      throw new Error(`Duplicate gameId "${plugin.gameId}" registered on master server`);
+    }
     pluginMap.set(plugin.gameId, plugin);
     await store.upsertGame({
       gameId: plugin.gameId,
@@ -101,7 +171,10 @@ export async function createMasterServer(
     });
   }
 
-  const rawApp = Fastify({ logger: options.logger ?? false });
+  const rawApp = Fastify({
+    logger: options.logger ?? false,
+    trustProxy: options.trustProxy ?? false,
+  });
   rawApp.setValidatorCompiler(validatorCompiler);
   rawApp.setSerializerCompiler(serializerCompiler);
 
@@ -169,9 +242,20 @@ export async function createMasterServer(
     return account;
   };
 
-  const requireServerAuth = (request: FastifyRequest, reply: FastifyReply): boolean => {
+  const serverTokenMap = new Map<string, string>(Object.entries(options.serverAuthTokens ?? {}));
+
+  const verifyServerToken = (gameId: string, token: string): boolean => {
+    const expected = serverTokenMap.get(gameId) ?? options.serverAuthToken;
+    return constantTimeTokenMatch(token, expected);
+  };
+
+  const requireServerAuth = (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    gameId: string,
+  ): boolean => {
     const token = extractBearerToken(request.headers.authorization);
-    if (!token || !constantTimeTokenMatch(token, options.serverAuthToken)) {
+    if (!token || !verifyServerToken(gameId, token)) {
       reply.code(401).send({ code: "unauthorized", message: "Valid server bearer token required" });
       return false;
     }
@@ -264,26 +348,21 @@ export async function createMasterServer(
         tags: ["auth"],
         summary: "Register a new cross-game player account",
         body: RegisterRequestSchema,
-        response: { 201: AuthResponseSchema, 409: ErrorResponseSchema },
+        response: {
+          201: AuthResponseSchema,
+          409: ErrorResponseSchema,
+          429: ErrorResponseSchema,
+        },
       },
     },
     async (request, reply) => {
+      if (!enforceRateLimit(`auth:register:${request.ip}`, authRateRule, reply)) return;
       const account = await store.createAccount({
         username: request.body.username,
         displayName: request.body.displayName,
         passwordHash: hashPassword(request.body.password),
       });
-      const signed = tokens.sign(
-        account.id,
-        { purpose: "access", username: account.username, displayName: account.displayName },
-        ACCESS_TOKEN_TTL_SECONDS,
-      );
-      return reply.code(201).send({
-        accessToken: signed.token,
-        tokenType: "Bearer",
-        expiresInSeconds: ACCESS_TOKEN_TTL_SECONDS,
-        account,
-      });
+      return reply.code(201).send(issueAuthSession(account));
     },
   );
 
@@ -294,31 +373,52 @@ export async function createMasterServer(
         tags: ["auth"],
         summary: "Authenticate with username and password",
         body: CredentialsSchema,
-        response: { 200: AuthResponseSchema, 401: ErrorResponseSchema },
+        response: {
+          200: AuthResponseSchema,
+          401: ErrorResponseSchema,
+          429: ErrorResponseSchema,
+        },
       },
     },
     async (request, reply) => {
+      if (!enforceRateLimit(`auth:login:${request.ip}`, authRateRule, reply)) return;
       const record = await store.findAccountByUsername(request.body.username);
       if (!record || !verifyPassword(request.body.password, record.passwordHash)) {
         return reply
           .code(401)
           .send({ code: "invalid_credentials", message: "Invalid username or password" });
       }
-      const signed = tokens.sign(
-        record.account.id,
-        {
-          purpose: "access",
-          username: record.account.username,
-          displayName: record.account.displayName,
+      return issueAuthSession(record.account);
+    },
+  );
+
+  app.post(
+    "/v1/auth/refresh",
+    {
+      schema: {
+        tags: ["auth"],
+        summary: "Exchange a valid refresh token for a fresh access token",
+        body: RefreshRequestSchema,
+        response: {
+          200: AuthResponseSchema,
+          401: ErrorResponseSchema,
+          429: ErrorResponseSchema,
         },
-        ACCESS_TOKEN_TTL_SECONDS,
-      );
-      return {
-        accessToken: signed.token,
-        tokenType: "Bearer" as const,
-        expiresInSeconds: ACCESS_TOKEN_TTL_SECONDS,
-        account: record.account,
-      };
+      },
+    },
+    async (request, reply) => {
+      if (!enforceRateLimit(`auth:refresh:${request.ip}`, authRateRule, reply)) return;
+      const claims = tokens.verify(request.body.refreshToken);
+      if (!claims || claims.purpose !== "refresh") {
+        return reply
+          .code(401)
+          .send({ code: "invalid_refresh_token", message: "Invalid or expired refresh token" });
+      }
+      const account = await store.findAccountById(claims.sub);
+      if (!account) {
+        return reply.code(401).send({ code: "unauthorized", message: "Account no longer exists" });
+      }
+      return issueAuthSession(account);
     },
   );
 
@@ -433,7 +533,7 @@ export async function createMasterServer(
       },
     },
     async (request, reply) => {
-      if (!requireServerAuth(request, reply)) return;
+      if (!requireServerAuth(request, reply, request.params.gameId)) return;
       const plugin = requireRegisteredGame(request.params.gameId, reply);
       if (!plugin) return;
       const metaCheck = plugin.metadataSchema.safeParse(request.body.metadata);
@@ -469,7 +569,7 @@ export async function createMasterServer(
       },
     },
     async (request, reply) => {
-      if (!requireServerAuth(request, reply)) return;
+      if (!requireServerAuth(request, reply, request.params.gameId)) return;
       const plugin = requireRegisteredGame(request.params.gameId, reply);
       if (!plugin) return;
       const removed = await store.deleteServer(plugin.gameId, request.params.serverId);
@@ -491,12 +591,14 @@ export async function createMasterServer(
           200: TicketResponseSchema,
           401: ErrorResponseSchema,
           404: ErrorResponseSchema,
+          429: ErrorResponseSchema,
         },
       },
     },
     async (request, reply) => {
       const account = await requireAccount(request, reply);
       if (!account) return;
+      if (!enforceRateLimit(`tickets:${account.id}`, ticketRateRule, reply)) return;
       const plugin = requireRegisteredGame(request.params.gameId, reply);
       if (!plugin) return;
       const signed = tokens.sign(
@@ -533,12 +635,14 @@ export async function createMasterServer(
           401: ErrorResponseSchema,
           404: ErrorResponseSchema,
           409: ErrorResponseSchema,
+          429: ErrorResponseSchema,
         },
       },
     },
     async (request, reply) => {
       const account = await requireAccount(request, reply);
       if (!account) return;
+      if (!enforceRateLimit(`chat:${account.id}`, chatRateRule, reply)) return;
       const plugin = requireRegisteredGame(request.params.gameId, reply);
       if (!plugin) return;
       const nowMs = now();
@@ -581,12 +685,14 @@ export async function createMasterServer(
           401: ErrorResponseSchema,
           404: ErrorResponseSchema,
           409: ErrorResponseSchema,
+          429: ErrorResponseSchema,
         },
       },
     },
     async (request, reply) => {
       const account = await requireAccount(request, reply);
       if (!account) return;
+      if (!enforceRateLimit(`chat:${account.id}`, chatRateRule, reply)) return;
       const plugin = requireRegisteredGame(request.params.gameId, reply);
       if (!plugin) return;
       const snap = await store.joinChatRoom(plugin.gameId, request.params.roomId, account.id);
@@ -636,12 +742,14 @@ export async function createMasterServer(
           401: ErrorResponseSchema,
           403: ErrorResponseSchema,
           404: ErrorResponseSchema,
+          429: ErrorResponseSchema,
         },
       },
     },
     async (request, reply) => {
       const account = await requireAccount(request, reply);
       if (!account) return;
+      if (!enforceRateLimit(`chat:${account.id}`, chatRateRule, reply)) return;
       const plugin = requireRegisteredGame(request.params.gameId, reply);
       if (!plugin) return;
       const snap = await store.getChatRoom(
@@ -673,12 +781,14 @@ export async function createMasterServer(
           401: ErrorResponseSchema,
           403: ErrorResponseSchema,
           404: ErrorResponseSchema,
+          429: ErrorResponseSchema,
         },
       },
     },
     async (request, reply) => {
       const account = await requireAccount(request, reply);
       if (!account) return;
+      if (!enforceRateLimit(`chat:${account.id}`, chatRateRule, reply)) return;
       const plugin = requireRegisteredGame(request.params.gameId, reply);
       if (!plugin) return;
       const snap = await store.postChatMessage({
@@ -712,12 +822,14 @@ export async function createMasterServer(
           401: ErrorResponseSchema,
           403: ErrorResponseSchema,
           404: ErrorResponseSchema,
+          429: ErrorResponseSchema,
         },
       },
     },
     async (request, reply) => {
       const account = await requireAccount(request, reply);
       if (!account) return;
+      if (!enforceRateLimit(`chat:${account.id}`, chatRateRule, reply)) return;
       const plugin = requireRegisteredGame(request.params.gameId, reply);
       if (!plugin) return;
       const server = await store.getActiveServer(plugin.gameId, request.body.serverId, now());
@@ -760,12 +872,14 @@ export async function createMasterServer(
           401: ErrorResponseSchema,
           403: ErrorResponseSchema,
           404: ErrorResponseSchema,
+          429: ErrorResponseSchema,
         },
       },
     },
     async (request, reply) => {
       const account = await requireAccount(request, reply);
       if (!account) return;
+      if (!enforceRateLimit(`chat:${account.id}`, chatRateRule, reply)) return;
       const plugin = requireRegisteredGame(request.params.gameId, reply);
       if (!plugin) return;
       const snap = await store.setChatRoomInvitation(
@@ -895,7 +1009,7 @@ export async function createMasterServer(
       },
     },
     async (request, reply) => {
-      if (!requireServerAuth(request, reply)) return;
+      if (!requireServerAuth(request, reply, request.params.gameId)) return;
       const plugin = requireRegisteredGame(request.params.gameId, reply);
       if (!plugin) return;
       return store.submitLeaderboardScore({
@@ -915,6 +1029,7 @@ export async function createMasterServer(
     store,
     tokens,
     serverAuthToken: options.serverAuthToken,
+    verifyServerToken,
     serverTtlMs,
     now,
   };

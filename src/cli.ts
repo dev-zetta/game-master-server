@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { loadConfiguredGamePlugins, parseServerAuthTokensJson } from "./game-config.ts";
 import { sbGamePlugin } from "./plugins/sbgame.ts";
 import { PostgresMasterStore } from "./postgres-store.ts";
 import { createMasterServer } from "./server.ts";
@@ -8,17 +9,27 @@ const host = process.env.HOST ?? "0.0.0.0";
 const port = Number.parseInt(process.env.PORT ?? "8788", 10);
 const databaseUrl = process.env.DATABASE_URL?.trim();
 const serverAuthToken = process.env.SERVER_AUTH_TOKEN?.trim() || randomBytes(24).toString("hex");
+const serverAuthTokens = parseServerAuthTokensJson(process.env.SERVER_AUTH_TOKENS_JSON);
 const tokenIssuer = process.env.TOKEN_ISSUER?.trim() || "game-master-server";
 const signingKeyPem = process.env.SIGNING_KEY_PEM?.trim() || undefined;
+const trustProxy = process.env.TRUST_PROXY === "true" || process.env.TRUST_PROXY === "1";
+
+const extraGames = await loadConfiguredGamePlugins({
+  gamesConfigPath: process.env.GAMES_CONFIG_PATH?.trim() || undefined,
+  gamesJson: process.env.GAMES_JSON?.trim() || undefined,
+});
+const plugins = [sbGamePlugin, ...extraGames];
 
 const store = databaseUrl ? new PostgresMasterStore(databaseUrl) : new MemoryMasterStore();
 
 const server = await createMasterServer({
   store,
-  plugins: [sbGamePlugin],
+  plugins,
   serverAuthToken,
+  serverAuthTokens,
   tokenIssuer,
   signingKeyPem,
+  trustProxy,
   logger: true,
 });
 
@@ -27,7 +38,8 @@ server.app.log.info(
   {
     address,
     storage: databaseUrl ? "postgres" : "memory",
-    games: [sbGamePlugin.gameId],
+    games: plugins.map((p) => p.gameId),
+    perGameTokens: serverAuthTokens ? Object.keys(serverAuthTokens) : [],
   },
   "Unified Game Master Server listening",
 );

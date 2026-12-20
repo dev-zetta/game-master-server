@@ -1,6 +1,7 @@
 import { createPublicKey, verify } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { loadConfiguredGamePlugins, parseServerAuthTokensJson } from "./game-config.ts";
 import type { MasterGamePlugin } from "./plugin.ts";
 import { sbGamePlugin } from "./plugins/sbgame.ts";
 import { createMasterServer } from "./server.ts";
@@ -293,6 +294,145 @@ describe("Unified Multi-Game Master Server", () => {
       clock += 31_000;
       const expired = await server.app.inject({ method: "GET", url: "/v1/games/sbgame/servers" });
       expect(expired.json().servers).toHaveLength(0);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("supports config-driven games, per-game server tokens, refresh token rotation, and rate limiting", async () => {
+    let clock = 1_700_000_000_000;
+    const extraPlugins = await loadConfiguredGamePlugins({
+      gamesJson: JSON.stringify([
+        { gameId: "space-coop", displayName: "Space Co-op", protocolVersions: [1] },
+      ]),
+    });
+    const perGameTokens = parseServerAuthTokensJson(
+      JSON.stringify({
+        sbgame: "sbgame-only-secret-token-1234",
+        "space-coop": "space-only-secret-token-5678",
+      }),
+    );
+
+    const server = await createMasterServer({
+      plugins: [sbGamePlugin, ...extraPlugins],
+      serverAuthToken: "fallback-global-secret-token",
+      serverAuthTokens: perGameTokens,
+      rateLimit: { enabled: true, authMaxPerMinute: 2, ticketMaxPerMinute: 2, chatMaxPerMinute: 2 },
+      now: () => clock,
+    });
+
+    try {
+      // Prototype-key gameId ("constructor") must return 401 (never 500 TypeError)
+      const protoAttackRes = await server.app.inject({
+        method: "POST",
+        url: "/v1/games/constructor/servers/heartbeat",
+        headers: { authorization: "Bearer arbitrary-token" },
+        payload: {
+          id: "proto-1",
+          arenaId: "orbit",
+          arenaName: "Orbit",
+          name: "Proto",
+          endpoint: "wss://space.example.test:9000",
+          gameVersion: "0.1.0",
+          protocolVersion: 1,
+          players: 0,
+          capacity: 4,
+          metadata: {},
+        },
+      });
+      expect(protoAttackRes.statusCode).toBe(401);
+
+      // Per-game server token isolation
+      const wrongTokenRes = await server.app.inject({
+        method: "POST",
+        url: "/v1/games/space-coop/servers/heartbeat",
+        headers: { authorization: "Bearer sbgame-only-secret-token-1234" },
+        payload: {
+          id: "space-1",
+          arenaId: "orbit",
+          arenaName: "Low Orbit",
+          name: "Space Server #1",
+          endpoint: "wss://space.example.test:9000",
+          gameVersion: "0.1.0",
+          protocolVersion: 1,
+          players: 1,
+          capacity: 4,
+          metadata: { sector: "alpha" },
+        },
+      });
+      expect(wrongTokenRes.statusCode).toBe(401);
+
+      const rightTokenRes = await server.app.inject({
+        method: "POST",
+        url: "/v1/games/space-coop/servers/heartbeat",
+        headers: { authorization: "Bearer space-only-secret-token-5678" },
+        payload: {
+          id: "space-1",
+          arenaId: "orbit",
+          arenaName: "Low Orbit",
+          name: "Space Server #1",
+          endpoint: "wss://space.example.test:9000",
+          gameVersion: "0.1.0",
+          protocolVersion: 1,
+          players: 1,
+          capacity: 4,
+          metadata: { sector: "alpha" },
+        },
+      });
+      expect(rightTokenRes.statusCode).toBe(200);
+
+      // Register + refresh token rotation
+      const reg = await server.app.inject({
+        method: "POST",
+        url: "/v1/auth/register",
+        payload: {
+          username: "pilot_one",
+          password: "strong-password-123",
+          displayName: "Pilot One",
+        },
+      });
+      expect(reg.statusCode).toBe(201);
+      const { accessToken, refreshToken } = reg.json() as {
+        accessToken: string;
+        refreshToken: string;
+      };
+      expect(refreshToken.split(".")).toHaveLength(3);
+
+      // Access token rejected on /v1/auth/refresh
+      const badRefresh = await server.app.inject({
+        method: "POST",
+        url: "/v1/auth/refresh",
+        payload: { refreshToken: accessToken },
+      });
+      expect(badRefresh.statusCode).toBe(401);
+
+      // Valid refresh token rotates pair
+      const goodRefresh = await server.app.inject({
+        method: "POST",
+        url: "/v1/auth/refresh",
+        payload: { refreshToken },
+      });
+      expect(goodRefresh.statusCode).toBe(200);
+      expect(goodRefresh.json().accessToken).toBeTruthy();
+
+      // Third refresh within the same 60s window hits rate limit (authMaxPerMinute = 2)
+      const limited = await server.app.inject({
+        method: "POST",
+        url: "/v1/auth/refresh",
+        payload: { refreshToken },
+      });
+      expect(limited.statusCode).toBe(429);
+      expect(limited.json().code).toBe("rate_limited");
+      expect(Number(limited.headers["retry-after"])).toBeGreaterThan(0);
+
+      // Advancing past 60s window clears rate limit
+      clock += 61_000;
+      const recovered = await server.app.inject({
+        method: "POST",
+        url: "/v1/auth/refresh",
+        payload: { refreshToken },
+      });
+      expect(recovered.statusCode).toBe(200);
     } finally {
       await server.close();
     }
