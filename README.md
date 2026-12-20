@@ -22,6 +22,9 @@ docker compose up --build
 - OpenAPI 3.1: `http://localhost:8788/openapi.json`
 - JWKS: `http://localhost:8788/.well-known/jwks.json`
 
+## Production Deployment (NUC / VPS / playit Premium)
+See [`deploy/README.md`](deploy/README.md) for the hardened production Compose stack (`deploy/compose.prod.yml`, pinned Caddy TLS proxy, internal-only Postgres, `deploy/compose.playit.yml` loopback overlay, and `deploy/setup-host.sh` Ubuntu 24.04/26.04 bootstrap).
+
 ## Local Development
 ```bash
 npm install

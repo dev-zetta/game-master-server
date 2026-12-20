@@ -1,0 +1,28 @@
+{
+    admin off
+    servers {
+        protocols h1 h2
+        max_header_size 8KiB
+        timeouts {
+            read_header 5s
+            read_body 5s
+            write 10s
+            idle 30s
+        }
+    }
+}
+
+{$MASTER_HOST} {
+    @public {
+        path /v1/* /.well-known/jwks.json /openapi.json
+    }
+    handle @public {
+        reverse_proxy master-server:8788 {
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-Host {host}
+        }
+    }
+    handle {
+        respond 404
+    }
+}
